@@ -5,7 +5,9 @@ set -euo pipefail
 
 file="$HOME/.config/omarchy/extensions/omarchy-menu.jsonc"
 script=$(realpath "$(dirname "$0")")/clean-mode
-entry="  \"trigger.cleaning\": {\"icon\":\"󰃢\",\"label\":\"Cleaning Mode\",\"aliases\":[\"clean\"],\"action\":\"'$script'\"},"
+# The path is quoted for the shell first, then as JSON text.
+action=$(jq -n --arg path "$script" '$path | @sh')
+entry="  \"trigger.cleaning\": {\"icon\":\"󰃢\",\"label\":\"Cleaning Mode\",\"aliases\":[\"clean\"],\"action\":$action},"
 
 # Prints the menu file without our line.
 without_entry() { grep -v '^ *"trigger\.cleaning":' "$file" || true; }

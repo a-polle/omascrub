@@ -51,6 +51,7 @@ omarchy plugin remove a-polle.clean-mode
 - `bin/clean-mode` does the work. It uses the same Hyprland switch as Omarchy's own touchpad toggle.
 - `bin/menu` adds or removes the menu entry.
 - `BarWidget.qml` is the broom in the bar.
-- `tests/live.py` tests the script on a running desktop with a virtual keyboard, so your real one keeps working. It needs python-evdev and access to `/dev/uinput`.
+- `tests/offline.py` tests the menus, the device choice and the times with stand-ins, so nothing is turned off.
+- `tests/live.py` tests the script on a running desktop with virtual keyboards, so your real one keeps working. It needs python-evdev and access to `/dev/uinput`.
 
 MIT license.
