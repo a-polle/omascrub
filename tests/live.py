@@ -50,6 +50,7 @@ probe = pathlib.Path(tmp.name) / "probe"
 wrapper = pathlib.Path(tmp.name) / "hyprctl"
 wrapper.write_text(f"""#!/bin/bash
 [[ -e {tmp.name}/broken && $1 == eval ]] && exit 7
+[[ -e {tmp.name}/hung && $1 == eval ]] && exec sleep 60
 if [[ $1 == devices ]]; then
   {REAL} devices -j | jq '.keyboards |= map(select(.name | startswith("clean-")))'
 else
@@ -116,6 +117,16 @@ try:
     (pathlib.Path(tmp.name) / "broken").unlink()
     time.sleep(6)
     check("and it turns the keyboard back on", works())
+
+    for fault in ("broken", "hung"):
+        flag = pathlib.Path(tmp.name) / fault
+        eval_lua(f'hl.device({{ name = "{lua_name}", enabled = false }})')
+        flag.touch()
+        restore = subprocess.Popen([SCRIPT, "--restore", NAME], env=env)
+        time.sleep(4)
+        check(f"restore keeps trying while Hyprland is {fault}", restore.poll() is None and not works())
+        flag.unlink()
+        check(f"and works once it is no longer {fault}", restore.wait(8) == 0 and works())
 
     for args in (["keyboard", "0"], ["keyboard", "5x"], ["mouse", "5"], ["keyboard", "1000"]):
         result = subprocess.run([SCRIPT, *args], env=env, stderr=subprocess.DEVNULL)

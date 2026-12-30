@@ -19,13 +19,25 @@ set_devices() {
     name=${name//\"/\\\"}
     lua+="hl.device({ name = \"$name\", enabled = $enabled }) "
   done
-  hyprctl eval "$lua" >/dev/null
+  # A hung Hyprland must not hang this script.
+  [[ $(timeout -k 1 2 hyprctl eval "$lua" 2>/dev/null) == ok ]]
 }
 
-# The systemd timer calls this.
+# restore tries name...
+restore() {
+  local tries=$1 i
+  shift
+  for ((i = 0; i < tries; i++)); do
+    set_devices true "$@" && return
+    sleep 1
+  done
+  return 1
+}
+
+# The systemd timer calls this. It keeps trying for at least ten minutes.
 if [[ ${1:-} == --restore ]]; then
   shift
-  set_devices true "$@"
+  restore 600 "$@"
   exit
 fi
 
@@ -62,11 +74,11 @@ case $what in
   *) echo "clean-mode: unknown device: $what" >&2; exit 1 ;;
 esac
 
-say() { omarchy-osd -i "$icon" -m "$1" -d 2000; }
+say() { timeout 2 omarchy-osd -i "$icon" -m "$1" -d 2000; }
 
 # A bar that runs empty, with the time left next to it.
 countdown() {
-  omarchy-shell -q osd show "$(printf \
+  timeout 2 omarchy-shell -q osd show "$(printf \
     '{"icon":"%s","value":"%d","max":"%d","progressText":"%d:%02d","duration":"1500"}' \
     "$icon" "$1" "$seconds" $(($1 / 60)) $(($1 % 60)))"
 }
@@ -107,8 +119,8 @@ if ! systemd-run --user --quiet --collect --unit="$unit" \
 fi
 
 finish() {
-  # Leave the timer running if this fails, so that it can try again.
-  set_devices true "${devices[@]}" && systemctl --user stop "$unit.timer" 2>/dev/null
+  # If this fails, leave the timer running. It keeps trying for longer.
+  restore 3 "${devices[@]}" && systemctl --user stop "$unit.timer" 2>/dev/null
 }
 trap finish EXIT
 trap 'exit 1' INT TERM HUP
