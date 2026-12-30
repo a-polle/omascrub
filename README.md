@@ -1,4 +1,6 @@
-# Cleaning Mode for Omarchy
+# Omascrub
+
+Cleaning mode for Omarchy.
 
 Turn off the keyboard, touchpad or touchscreen for a while, so you can wipe them without typing, clicking or opening things.
 
@@ -13,16 +15,16 @@ A countdown shows the time left. At the end everything turns back on by itself.
 ## Install
 
 ```sh
-omarchy plugin add https://github.com/a-polle/omarchy-clean-mode.git --enable
+omarchy plugin add https://github.com/a-polle/omascrub.git --enable
 ```
 
-This puts the broom in the bar. To add Cleaning Mode to the Omarchy menu as well:
+This puts the broom in the bar. To add it to the Omarchy menu as well:
 
 ```sh
 ~/.config/omarchy/plugins/a-polle.clean-mode/bin/menu add
 ```
 
-That adds one line to `~/.config/omarchy/extensions/omarchy-menu.jsonc` and keeps the previous version next to it as `omarchy-menu.jsonc.bak`.
+That adds a "Cleaning Mode" entry to `~/.config/omarchy/extensions/omarchy-menu.jsonc` and keeps the previous version next to it as `omarchy-menu.jsonc.bak`.
 
 Tested on Omarchy 4.6.1 with Hyprland 0.57 on one laptop. It needs nothing that Omarchy does not already include.
 
@@ -53,5 +55,7 @@ omarchy plugin remove a-polle.clean-mode
 - `BarWidget.qml` is the broom in the bar.
 - `tests/offline.py` tests the menus, the device choice and the times with stand-ins, so nothing is turned off.
 - `tests/live.py` tests the script on a running desktop with virtual keyboards, so your real one keeps working. It needs python-evdev and access to `/dev/uinput`.
+
+The plugin was first called Cleaning Mode, so its ID and folder are still `a-polle.clean-mode`.
 
 MIT license.

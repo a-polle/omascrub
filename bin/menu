@@ -1,5 +1,5 @@
 #!/bin/bash
-# Add Cleaning Mode to the Omarchy menu, or take it out again.
+# Add Omascrub to the Omarchy menu, or take it out again.
 # Usage: menu add|remove
 set -euo pipefail
 
@@ -7,7 +7,7 @@ file="$HOME/.config/omarchy/extensions/omarchy-menu.jsonc"
 script=$(realpath "$(dirname "$0")")/clean-mode
 # The path is quoted for the shell first, then as JSON text.
 action=$(jq -n --arg path "$script" '$path | @sh')
-entry="  \"trigger.cleaning\": {\"icon\":\"󰃢\",\"label\":\"Cleaning Mode\",\"aliases\":[\"clean\"],\"action\":$action},"
+entry="  \"trigger.cleaning\": {\"icon\":\"󰃢\",\"label\":\"Cleaning Mode\",\"aliases\":[\"clean\",\"omascrub\"],\"action\":$action},"
 
 # Prints the menu file without our line.
 without_entry() { grep -v '^ *"trigger\.cleaning":' "$file" || true; }

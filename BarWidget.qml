@@ -13,7 +13,7 @@ BarWidget {
     anchors.fill: parent
     bar: root.bar
     text: "󰃢"
-    tooltipText: "Cleaning mode"
+    tooltipText: "Omascrub"
     onPressed: Quickshell.execDetached([decodeURIComponent(Qt.resolvedUrl("bin/clean-mode").toString().replace("file://", ""))])
   }
 }
