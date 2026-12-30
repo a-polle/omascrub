@@ -1,0 +1,35 @@
+#!/bin/bash
+# Add Cleaning Mode to the Omarchy menu, or take it out again.
+# Usage: menu add|remove
+set -euo pipefail
+
+file="$HOME/.config/omarchy/extensions/omarchy-menu.jsonc"
+script=$(realpath "$(dirname "$0")")/clean-mode
+entry="  \"trigger.cleaning\": {\"icon\":\"󰃢\",\"label\":\"Cleaning Mode\",\"aliases\":[\"clean\"],\"action\":\"'$script'\"},"
+
+# Prints the menu file without our line.
+without_entry() { grep -v '^ *"trigger\.cleaning":' "$file" || true; }
+
+case ${1:-} in
+  add)
+    mkdir -p "$(dirname "$file")"
+    [[ -s $file ]] || printf '{\n}\n' >"$file"
+    if ! grep -q '^{[[:space:]]*$' "$file"; then
+      printf 'Add this line to %s yourself:\n%s\n' "$file" "$entry" >&2
+      exit 1
+    fi
+    new=$(without_entry | ENTRY=$entry awk '{ print } /^\{[[:space:]]*$/ && !done { print ENVIRON["ENTRY"]; done = 1 }')
+    echo "Added. Press Super + Space and type \"clean\"."
+    ;;
+  remove)
+    [[ -f $file ]] || exit 0
+    new=$(without_entry)
+    echo "Removed from the menu."
+    ;;
+  *)
+    echo "Usage: menu add|remove" >&2
+    exit 1
+    ;;
+esac
+cp "$file" "$file.bak"
+printf '%s\n' "$new" >"$file"

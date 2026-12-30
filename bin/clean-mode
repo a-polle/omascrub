@@ -1,0 +1,132 @@
+#!/bin/bash
+# Turn off the keyboard, touchpad or touchscreen for a while, to wipe them.
+# Usage: clean-mode [keyboard|touchpad|touchscreen|everything] [seconds]
+# Without arguments it asks with the Omarchy menu.
+
+set -uo pipefail
+
+unit=clean-mode-restore
+toggles="$HOME/.local/state/omarchy/toggles/hypr"
+
+# set_devices true|false name...
+# All devices go into one call. Names come from the hardware, so quotes and
+# backslashes are escaped before they become Lua text.
+set_devices() {
+  local enabled=$1 name lua=""
+  shift
+  for name in "$@"; do
+    name=${name//\\/\\\\}
+    name=${name//\"/\\\"}
+    lua+="hl.device({ name = \"$name\", enabled = $enabled }) "
+  done
+  hyprctl eval "$lua" >/dev/null
+}
+
+# The systemd timer calls this.
+if [[ ${1:-} == --restore ]]; then
+  shift
+  set_devices true "$@"
+  exit
+fi
+
+what=${1:-}
+seconds=${2:-}
+
+if [[ -z $what ]]; then
+  # Offer only what this machine has.
+  options=($'󰃢\tEverything' $'󰌌\tKeyboard')
+  omarchy-hw-touchpad >/dev/null && options+=($'󰟸\tTouchpad')
+  omarchy-hw-touchscreen >/dev/null && options+=($'󰝁\tTouchscreen')
+  what=$(omarchy-menu-select "Clean" "${options[@]}") || exit 0
+fi
+what=${what,,}
+
+if [[ -z $seconds ]]; then
+  choice=$(omarchy-menu-select "For how long" \
+    $'󰔛\t30 seconds' $'󰔛\t1 minute' $'󰔛\t2 minutes' $'󰔛\t5 minutes') || exit 0
+  case $choice in
+    30*) seconds=30 ;;
+    1*) seconds=60 ;;
+    2*) seconds=120 ;;
+    5*) seconds=300 ;;
+  esac
+fi
+if [[ ! $seconds =~ ^[1-9][0-9]{0,2}$ ]]; then
+  echo "clean-mode: seconds must be 1 to 999" >&2
+  exit 1
+fi
+
+case $what in
+  keyboard | touchpad | touchscreen) icon=$what ;;
+  everything) icon=󰃢 ;;
+  *) echo "clean-mode: unknown device: $what" >&2; exit 1 ;;
+esac
+
+say() { omarchy-osd -i "$icon" -m "$1" -d 2000; }
+
+# A bar that runs empty, with the time left next to it.
+countdown() {
+  omarchy-shell -q osd show "$(printf \
+    '{"icon":"%s","value":"%d","max":"%d","progressText":"%d:%02d","duration":"1500"}' \
+    "$icon" "$1" "$seconds" $(($1 / 60)) $(($1 % 60)))"
+}
+
+# A touchpad or touchscreen that Omarchy already switched off stays off.
+find_devices() {
+  local name
+  if [[ $what == keyboard || $what == everything ]]; then
+    hyprctl devices -j | jq -r '.keyboards[].name | select(startswith("hl-virtual-") | not)'
+  fi
+  if [[ $what == touchpad || $what == everything ]] && [[ ! -e $toggles/touchpad-disabled-name ]]; then
+    if name=$(omarchy-hw-touchpad); then
+      echo "$name"
+      # Many touchpads have a second half that also moves the pointer.
+      [[ $name == *-touchpad ]] && echo "${name%-touchpad}-mouse"
+    fi
+  fi
+  if [[ $what == touchscreen || $what == everything ]] && [[ ! -e $toggles/touchscreen-disabled-name ]]; then
+    omarchy-hw-touchscreen
+  fi
+}
+
+mapfile -t devices < <(find_devices)
+if ((${#devices[@]} == 0)); then
+  say "Nothing to turn off"
+  exit 1
+fi
+
+# Safety net first: systemd turns everything back on even if this script dies.
+# The fixed unit name also keeps a second run from starting.
+if ! systemd-run --user --quiet --collect --unit="$unit" \
+  --on-active="$((seconds + 3))" --timer-property=AccuracySec=1s \
+  --expand-environment=no \
+  --setenv=HYPRLAND_INSTANCE_SIGNATURE="${HYPRLAND_INSTANCE_SIGNATURE:-}" \
+  "$(realpath "$0")" --restore "${devices[@]}" 2>/dev/null; then
+  say "Already cleaning"
+  exit 1
+fi
+
+finish() {
+  # Leave the timer running if this fails, so that it can try again.
+  set_devices true "${devices[@]}" && systemctl --user stop "$unit.timer" 2>/dev/null
+}
+trap finish EXIT
+trap 'exit 1' INT TERM HUP
+
+sleep 0.5 # let go of the Enter key first
+
+# Repeating the switch each second covers a Hyprland reload, which would turn
+# the devices back on.
+end=$((SECONDS + seconds))
+while ((SECONDS < end)); do
+  if ! set_devices false "${devices[@]}"; then
+    say "Could not turn it off"
+    exit 1
+  fi
+  countdown $((end - SECONDS))
+  sleep 1
+done
+
+finish
+trap - EXIT
+say "All clean"

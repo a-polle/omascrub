@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "a-polle.clean-mode",
+  "name": "Cleaning Mode",
+  "version": "1.0.0",
+  "author": "a-polle",
+  "license": "MIT",
+  "description": "Turn off the keyboard, touchpad or touchscreen for a while, to wipe them",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "Cleaning Mode",
+    "description": "Turn off the keyboard, touchpad or touchscreen for a while, to wipe them",
+    "category": "System",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}
