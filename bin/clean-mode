@@ -83,6 +83,30 @@ countdown() {
     "$icon" "$1" "$seconds" $(($1 / 60)) $(($1 % 60)))"
 }
 
+# The given pointer and the others with its name. Many touchpads have a second
+# half that also moves the pointer, and some share their name with a pointing
+# stick. Hyprland numbers equal names in the order it finds them, so nothing
+# tells which of them is the touchpad.
+same_name() {
+  hyprctl devices -j | jq -r --arg name "$1" '
+    ($name | sub("-[0-9]+$"; "") | sub("-touchpad$"; "")) as $base
+    | .mice[].name
+    | select(startswith($base) and (.[($base | length):] | test("^(-touchpad|-mouse)?(-[0-9]+)?$")))'
+}
+
+# Pointing sticks, such as a ThinkPad's. Their names have no word in common, but
+# udev knows them.
+pointing_sticks() {
+  local event name
+  for event in "${OMARCHY_INPUT_CLASS_PATH:-/sys/class/input}"/event*; do
+    udevadm info --query=property "$event" 2>/dev/null | grep -qx ID_INPUT_POINTINGSTICK=1 || continue
+    # Hyprland's spelling: lowercase, with dashes for spaces and commas.
+    name=$(<"$event/device/name")
+    name=${name,,}
+    same_name "${name//[ ,]/-}"
+  done
+}
+
 # A touchpad or touchscreen that Omarchy already switched off stays off.
 find_devices() {
   local name
@@ -90,18 +114,20 @@ find_devices() {
     hyprctl devices -j | jq -r '.keyboards[].name | select(startswith("hl-virtual-") | not)'
   fi
   if [[ $what == touchpad || $what == everything ]] && [[ ! -e $toggles/touchpad-disabled-name ]]; then
-    if name=$(omarchy-hw-touchpad); then
-      echo "$name"
-      # Many touchpads have a second half that also moves the pointer.
-      [[ $name == *-touchpad ]] && echo "${name%-touchpad}-mouse"
-    fi
+    name=$(omarchy-hw-touchpad) && same_name "$name"
+  fi
+  if [[ $what == everything ]]; then
+    pointing_sticks
   fi
   if [[ $what == touchscreen || $what == everything ]] && [[ ! -e $toggles/touchscreen-disabled-name ]]; then
     omarchy-hw-touchscreen
   fi
 }
 
-mapfile -t devices < <(find_devices)
+# Each device once, and never the touchpad that Omarchy switched off, which can
+# share its name with a pointing stick.
+mapfile -t devices < <(find_devices |
+  off=$(cat "$toggles/touchpad-disabled-name" 2>/dev/null) awk '$0 != ENVIRON["off"] && !seen[$0]++')
 if ((${#devices[@]} == 0)); then
   say "Nothing to turn off"
   exit 1

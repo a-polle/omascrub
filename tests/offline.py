@@ -15,6 +15,21 @@ LAPTOP = {
     "touch": [{"name": "acme-screen"}],
     "tablets": [],
 }
+# As reported for an HP EliteBook 840 G8: a touchpad and two pointing sticks with
+# one name, so Hyprland numbers them.
+ELITEBOOK = {
+    "keyboards": [{"name": "kb-one"}],
+    "mice": [{"name": "syna30bd:00-06cb:ce08"}, {"name": "syna30bd:00-06cb:ce08-1"},
+             {"name": "syna30bd:00-06cb:ce08-2"}, {"name": "usb-mouse"}],
+    "touch": [], "tablets": [],
+}
+ELITEBOOK_UDEV = [("SYNA30BD:00 06CB:CE08", kind) for kind in ("POINTINGSTICK", "TOUCHPAD", "POINTINGSTICK")]
+THINKPAD = {
+    "keyboards": [{"name": "kb-one"}],
+    "mice": [{"name": "tpps/2-elan-trackpoint"}, {"name": "synps/2-synaptics-touchpad"}, {"name": "usb-mouse"}],
+    "touch": [], "tablets": [],
+}
+THINKPAD_UDEV = [("TPPS/2 Elan TrackPoint", "POINTINGSTICK"), ("SynPS/2 Synaptics TouchPad", "TOUCHPAD"), ("USB Mouse", "MOUSE")]
 DESKTOP = {"keyboards": [{"name": "kb-one"}], "mice": [{"name": "usb-mouse"}], "touch": [], "tablets": []}
 STUBS = {
     "hyprctl": """if [[ $1 == devices ]]; then cat "$T/devices"; exit; fi
@@ -25,6 +40,7 @@ echo ok""",
     "systemctl": """echo "$*" >>"$T/systemctl" """,
     "omarchy-osd": """echo "$*" >>"$T/osd" """,
     "omarchy-shell": """printf '%s\\n' "${@: -1}" >>"$T/countdown" """,
+    "udevadm": """cat "${@: -1}/udev" """,
     "omarchy-menu-select": """printf '%s\\n' "$@" >>"$T/menus"
 answer=$(head -1 "$T/answers"); sed -i 1d "$T/answers"
 [[ -n $answer ]] || exit 1
@@ -33,7 +49,7 @@ printf '%s\\n' "$answer" """,
 
 
 class Case:
-    def __init__(self, devices=LAPTOP, folder="bin"):
+    def __init__(self, devices=LAPTOP, folder="bin", udev=()):
         self.tmp = tempfile.TemporaryDirectory()
         self.t = pathlib.Path(self.tmp.name)
         self.home = self.t / "home"
@@ -47,7 +63,15 @@ class Case:
             (stubs / name).write_text("#!/bin/bash\n" + body + "\n")
             (stubs / name).chmod(0o755)
         (self.t / "devices").write_text(json.dumps(devices))
-        self.env = dict(os.environ, T=str(self.t), HOME=str(self.home), PATH=f"{stubs}:{os.environ['PATH']}")
+        inputs = self.t / "input"
+        for number, (name, kind) in enumerate(udev):
+            event = inputs / f"event{number}"
+            (event / "device").mkdir(parents=True)
+            (event / "device/name").write_text(name + "\n")
+            (event / "udev").write_text(f"ID_INPUT=1\nID_INPUT_{kind}=1\n")
+        # The same variable points Omarchy's own touchpad check to these devices.
+        self.env = dict(os.environ, T=str(self.t), HOME=str(self.home), PATH=f"{stubs}:{os.environ['PATH']}",
+                        OMARCHY_INPUT_CLASS_PATH=str(inputs))
 
     def run(self, *args, script="clean-mode"):
         return subprocess.run([self.bin / script, *args], env=self.env, capture_output=True, text=True, timeout=30)
@@ -66,12 +90,13 @@ ODD = 'odd \\"name\\" \\\\ kb'
 KEYBOARDS = ["kb-one", ODD]
 PAD = ["acme-touchpad", "acme-mouse"]
 SCREEN = ["acme-screen"]
+STICKS = ["syna30bd:00-06cb:ce08", "syna30bd:00-06cb:ce08-1", "syna30bd:00-06cb:ce08-2"]
 
 
-def switches(what, expected, devices=LAPTOP, off=()):
-    c = Case(devices)
+def switches(what, expected, devices=LAPTOP, off=(), udev=()):
+    c = Case(devices, udev=udev)
     for name in off:
-        (c.toggles / f"{name}-disabled-name").write_text("x")
+        (c.toggles / f"{name}-disabled-name").write_text(off[name] if isinstance(off, dict) else "x")
     r = c.run(what, "1")
     offs, ons = c.names("false"), c.names("true")
     return r.returncode == 0 and offs and all(x == expected for x in offs) and ons == [expected] \
@@ -202,6 +227,13 @@ CASES = {
     "everything": lambda: switches("everything", KEYBOARDS + PAD + SCREEN),
     "capital letters are accepted": lambda: switches("Everything", KEYBOARDS + PAD + SCREEN),
     "everything on a desktop": lambda: switches("everything", ["kb-one"], DESKTOP),
+    "touchpad that shares its name with pointing sticks": lambda: switches("touchpad", STICKS, ELITEBOOK, udev=ELITEBOOK_UDEV),
+    "everything, with sticks of the same name once each": lambda: switches("everything", ["kb-one"] + STICKS, ELITEBOOK, udev=ELITEBOOK_UDEV),
+    "touchpad only leaves a separate pointing stick on": lambda: switches("touchpad", ["synps/2-synaptics-touchpad"], THINKPAD, udev=THINKPAD_UDEV),
+    "everything, with a separate pointing stick": lambda: switches(
+        "everything", ["kb-one", "synps/2-synaptics-touchpad", "tpps/2-elan-trackpoint"], THINKPAD, udev=THINKPAD_UDEV),
+    "a touchpad that was off stays off beside a pointing stick": lambda: switches(
+        "everything", ["kb-one"] + STICKS[1:], ELITEBOOK, off={"touchpad": STICKS[0]}, udev=ELITEBOOK_UDEV),
     "a touchpad that was off stays off": lambda: switches("everything", KEYBOARDS + SCREEN, off=["touchpad"]),
     "a touchscreen that was off stays off": lambda: switches("everything", KEYBOARDS + PAD, off=["touchscreen"]),
     "says so if there is nothing to turn off": nothing_to_do,
