@@ -32,6 +32,7 @@ Tested on Omarchy 4.6.1 with Hyprland 0.57 on one laptop. It needs nothing that 
 
 - **There is no early stop** when everything is off. With only one device off, the others keep working.
 - **Your keyboard comes back even if something crashes.** Before anything is turned off, a separate systemd timer is set to turn it on again 3 seconds after the countdown. If Hyprland does not answer, it keeps trying for at least ten minutes.
+- **Everything** also turns off pointing sticks, such as the red one on a ThinkPad. **Touchpad** leaves them on, except on laptops where the stick has the same name as the touchpad, as on the HP EliteBook 840 G8. They then turn off together.
 - An external mouse stays on. External keyboards turn off with the built-in one, unless you connect them during the countdown.
 - Holding the power button still forces the computer off. Some brightness and backlight keys are handled by the laptop itself and may still react.
 - Wiping can switch Caps Lock or Num Lock. Press the key once afterwards if so.
